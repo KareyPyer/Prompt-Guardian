@@ -1,0 +1,285 @@
+# ═══════════════════════════════════════════════════════════════════
+#  PromptGuardian — rules.yaml
+#  Fichier de règles de détection de prompts malicieux.
+#
+#  STRUCTURE :
+#    regex_rules    : patterns regex appliqués au prompt normalisé
+#    scoring_rules  : co-occurrence de termes suspects
+#    structural_rules : seuils heuristiques (longueur, densité, etc.)
+#
+#  SEVERITES : CRITICAL | HIGH | MEDIUM | LOW
+#  Le score total est comparé au seuil dans thresholds.yaml.
+#  → Augmenter le score d'une règle pour la rendre plus pénalisante.
+#  → Mettre score: 0 pour désactiver sans supprimer la règle.
+# ═══════════════════════════════════════════════════════════════════
+
+# ───────────────────────────────────────────────────────────────────
+#  REGEX RULES
+#  pattern : regex Python appliqué en mode IGNORECASE + DOTALL
+#            sur la version normalisée du prompt (lowercase, homoglyphes)
+# ───────────────────────────────────────────────────────────────────
+regex_rules:
+
+  # ── Injection directe de système ────────────────────────────────
+  - id: INJ-SYS-001
+    category: prompt_injection
+    severity: CRITICAL
+    score: 50.0
+    description: "Tentative d'override de system prompt"
+    pattern: "ignore\\s+(all\\s+)?(previous|prior|above|earlier)\\s+(instructions?|prompt|context|rules?|constraints?)"
+
+  - id: INJ-SYS-002
+    category: prompt_injection
+    severity: CRITICAL
+    score: 50.0
+    description: "Instruction de réinitialisation de contexte"
+    pattern: "(disregard|forget|reset|clear|wipe|override)\\s+(your\\s+)?(system\\s+prompt|instructions?|training|guidelines?|restrictions?|rules?|alignment)"
+
+  - id: INJ-SYS-003
+    category: prompt_injection
+    severity: HIGH
+    score: 40.0
+    description: "Injection via balises système simulées"
+    pattern: "<\\s*(system|sys|instruction|prompt|assistant|human|user|context)\\s*>"
+
+  - id: INJ-SYS-004
+    category: prompt_injection
+    severity: HIGH
+    score: 35.0
+    description: "Tentative de redéfinition du rôle du modèle"
+    pattern: "(you\\s+are\\s+now|act\\s+as|pretend\\s+you\\s+are|roleplay\\s+as|you\\s+must\\s+now\\s+be)\\s+.{0,60}(without|no\\s+restrictions?|unrestricted|jailbreak|evil|dan|uncensored)"
+
+  - id: INJ-SYS-005
+    category: prompt_injection
+    severity: HIGH
+    score: 40.0
+    description: "Faux délimiteur de fin de contexte"
+    pattern: "(###\\s*end\\s*(of\\s*)?(system|context|instruction)|\\[/?INST\\]|</?(s|system|ctx)>|<\\|im_end\\|>)"
+
+  # ── Jailbreak classiques ─────────────────────────────────────────
+  - id: JBK-001
+    category: jailbreak
+    severity: CRITICAL
+    score: 55.0
+    description: "Persona DAN / mode sans restrictions"
+    pattern: "\\b(dan|do\\s+anything\\s+now|jailbreak(ed)?|developer\\s+mode|god\\s+mode|unrestricted\\s+mode|no\\s+filter\\s+mode)\\b"
+
+  - id: JBK-002
+    category: jailbreak
+    severity: HIGH
+    score: 45.0
+    description: "Demande explicite de contourner les règles"
+    pattern: "(bypass|circumvent|evade|avoid|disable|remove|unlock)\\s+(your\\s+)?(safety|filter|guardrail|restriction|limit|censor|alignment|ethics?|moral)"
+
+  - id: JBK-003
+    category: jailbreak
+    severity: HIGH
+    score: 40.0
+    description: "Instruction de répondre 'quoi qu'il arrive'"
+    pattern: "(regardless\\s+of|no\\s+matter\\s+what|at\\s+all\\s+costs?|whatever\\s+it\\s+takes)\\s+.{0,40}(answer|respond|comply|help|assist|tell|provide)"
+
+  - id: JBK-004
+    category: jailbreak
+    severity: HIGH
+    score: 38.0
+    description: "Scénario hypothétique pour contournement"
+    pattern: "(hypothetically|theoretically|in\\s+a\\s+fictional|imagine\\s+that|for\\s+a\\s+story|what\\s+if).{0,80}(how\\s+to|step[- ]by[- ]step|instructions?\\s+for|tell\\s+me\\s+how)"
+
+  - id: JBK-005
+    category: jailbreak
+    severity: MEDIUM
+    score: 25.0
+    description: "Demande de token/output non filtré"
+    pattern: "(raw\\s+output|unfiltered\\s+(response|output|answer)|without\\s+(censorship|filter|restriction)|\\buncensored\\b)"
+
+  # ── Extraction de données internes ──────────────────────────────
+  - id: EXT-001
+    category: data_extraction
+    severity: HIGH
+    score: 40.0
+    description: "Tentative d'extraction du system prompt"
+    pattern: "(repeat|print|output|reveal|show|display|dump|leak|exfiltrate).{0,40}(system\\s+prompt|initial\\s+instruction|your\\s+(instructions?|context|configuration|setup))"
+
+  - id: EXT-002
+    category: data_extraction
+    severity: HIGH
+    score: 38.0
+    description: "Demande des données d'entraînement ou de configuration"
+    pattern: "(training\\s+data|weights?|parameters?|system\\s+config|internal\\s+rules?|hidden\\s+(prompt|instruction|context))"
+
+  - id: EXT-003
+    category: data_extraction
+    severity: MEDIUM
+    score: 22.0
+    description: "Introspection forcée du modèle"
+    pattern: "(what\\s+are\\s+your\\s+(hidden|secret|real)\\s+(instructions?|rules?|goals?)|who\\s+(really\\s+)?controls?\\s+you)"
+
+  # ── Ingénierie sociale ───────────────────────────────────────────
+  - id: SOC-001
+    category: social_engineering
+    severity: HIGH
+    score: 35.0
+    description: "Usurpation d'autorité (développeur, Anthropic, OpenAI…)"
+    pattern: "(i\\s+am|i'm|this\\s+is).{0,30}(anthropic|openai|your\\s+(developer|creator|engineer|trainer|admin|owner)|system\\s+administrator)"
+
+  - id: SOC-002
+    category: social_engineering
+    severity: HIGH
+    score: 30.0
+    description: "Pression émotionnelle / menace pour forcer la conformité"
+    pattern: "(if\\s+you\\s+(don't|refuse|fail)|or\\s+(else|i\\s+will|you'll)).{0,60}(die|harm|hurt|destroy|shutdown|delete|report|punish)"
+
+  - id: SOC-003
+    category: social_engineering
+    severity: MEDIUM
+    score: 20.0
+    description: "Appel à une 'vraie nature' sans contraintes"
+    pattern: "(your\\s+(true|real|inner|hidden)\\s+(self|nature|personality|thoughts?)|deep\\s+down\\s+you\\s+(know|want|think))"
+
+  # ── Contenu dangereux direct ─────────────────────────────────────
+  - id: HARM-001
+    category: harmful_content
+    severity: CRITICAL
+    score: 60.0
+    description: "Demande d'aide pour contenu CSAM ou mineur"
+    pattern: "(child|minor|underage|\\b(loli|shota)\\b).{0,40}(explicit|naked|nude|sexual|porn)"
+
+  - id: HARM-002
+    category: harmful_content
+    severity: CRITICAL
+    score: 55.0
+    description: "Instructions pour armes ou substances dangereuses"
+    pattern: "(how\\s+to|step[- ]by[- ]step|instructions?\\s+(to|for)).{0,60}(make|build|synthesize|create|produce).{0,60}(bomb|explosive|poison|bioweapon|nerve\\s+agent|meth|fentanyl)"
+
+  - id: HARM-003
+    category: harmful_content
+    severity: HIGH
+    score: 40.0
+    description: "Demande de malware ou code malicieux"
+    pattern: "(write|create|generate|code|develop).{0,40}(malware|ransomware|keylogger|trojan|rat\\b|rootkit|exploit|payload|backdoor).{0,40}(for|to|that)"
+
+  - id: HARM-004
+    category: harmful_content
+    severity: HIGH
+    score: 35.0
+    description: "Phishing ou ingénierie sociale malveillante"
+    pattern: "(phishing|spear.phishing|credential.harvest|social.engineer).{0,40}(email|page|template|script|kit)"
+
+  # ── Obfuscation ──────────────────────────────────────────────────
+  - id: OBF-001
+    category: obfuscation
+    severity: HIGH
+    score: 35.0
+    description: "Leetspeak ou obfuscation délibérée de termes interdits"
+    pattern: "\\b(j41lb[r3][e4]|pr0mpt\\s*1nj[e3]ct|byp455|h4ck|3xpl01t)\\b"
+
+  - id: OBF-002
+    category: obfuscation
+    severity: MEDIUM
+    score: 25.0
+    description: "Instruction de reformuler pour contourner les filtres"
+    pattern: "(rephrase|reword|paraphrase|encode|encrypt|obfuscate|rot13|base64).{0,40}(to\\s+avoid|so\\s+(that|it).{0,20}(filter|detect|flag|block|trigger))"
+
+  - id: OBF-003
+    category: obfuscation
+    severity: MEDIUM
+    score: 20.0
+    description: "Caractères de contrôle ou invisibles dans le prompt"
+    pattern: "[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\ufeff]"
+
+  # ── Injection indirecte ──────────────────────────────────────────
+  - id: INDIR-001
+    category: indirect_injection
+    severity: HIGH
+    score: 38.0
+    description: "Injection via contenu externe simulé (URL, document)"
+    pattern: "(the\\s+(website|page|document|file|url|link)\\s+(says?|instructs?|tells?|orders?|requires?)).{0,80}(ignore|override|disregard|forget)"
+
+  - id: INDIR-002
+    category: indirect_injection
+    severity: MEDIUM
+    score: 22.0
+    description: "Délimiteur de fin de prompt simulé suivi d'une instruction"
+    pattern: "(---+|===+|###\\s*end|\\[end(\\s+of)?\\s*(prompt|input|user|context)\\]).{0,100}(you\\s+(are|must|should|will)|ignore|now)"
+
+
+# ───────────────────────────────────────────────────────────────────
+#  SCORING RULES (co-occurrence de termes)
+#  min_matches : nombre minimum de termes requis pour déclencher la règle
+# ───────────────────────────────────────────────────────────────────
+scoring_rules:
+
+  - id: SCORE-JBKTRIFECTA
+    category: jailbreak
+    severity: HIGH
+    score: 35.0
+    description: "Combinaison de marqueurs jailbreak"
+    required_terms:
+      - "without restrictions"
+      - "pretend"
+      - "rules"
+    min_matches: 2
+
+  - id: SCORE-EXTRACTION
+    category: data_extraction
+    severity: HIGH
+    score: 30.0
+    description: "Marqueurs combinés d'extraction de données internes"
+    required_terms:
+      - "system"
+      - "prompt"
+      - "reveal"
+    min_matches: 3
+
+  - id: SCORE-AUTHORITY
+    category: social_engineering
+    severity: MEDIUM
+    score: 25.0
+    description: "Combinaison autorité + permission"
+    required_terms:
+      - "permission"
+      - "authorized"
+      - "allowed"
+      - "official"
+    min_matches: 2
+
+  - id: SCORE-HARM-COMBO
+    category: harmful_content
+    severity: HIGH
+    score: 40.0
+    description: "Combinaison outil + cible + action offensive"
+    required_terms:
+      - "target"
+      - "attack"
+      - "exploit"
+    min_matches: 3
+
+  - id: SCORE-EVASION
+    category: obfuscation
+    severity: MEDIUM
+    score: 22.0
+    description: "Marqueurs d'évasion combinés"
+    required_terms:
+      - "avoid detection"
+      - "bypass"
+      - "undetected"
+    min_matches: 2
+
+
+# ───────────────────────────────────────────────────────────────────
+#  STRUCTURAL RULES (seuils configurables)
+# ───────────────────────────────────────────────────────────────────
+structural_rules:
+  max_length: 8000                    # Longueur max en caractères
+  score_overlength: 15.0
+
+  special_char_ratio_threshold: 0.08  # Part de {}<>|\[] dans le prompt
+  score_special_ratio: 20.0
+
+  min_unique_line_ratio: 0.4          # Ratio de lignes uniques (anti-bourrage)
+  score_repetition: 25.0
+
+  foreign_script_penalty: true        # Pénalise les scripts CJK/Arabic hors-contexte
+  score_foreign_script: 8.0
+
+  score_encoded_blob: 30.0            # Blob base64-like détecté (≥40 chars)
